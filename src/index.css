@@ -1,0 +1,362 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-sans: 'DM Sans', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes spin-reverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+.animate-spin-slow {
+  animation: spin-slow 7s linear infinite;
+}
+
+.animate-spin-reverse {
+  animation: spin-reverse 2.4s linear infinite;
+}
+
+@keyframes theme-aurora-drift {
+  0%, 100% {
+    transform: translate3d(0%, 0%, 0) scale(1) rotate(0deg);
+  }
+  33% {
+    transform: translate3d(5%, -4%, 0) scale(1.08) rotate(4deg);
+  }
+  66% {
+    transform: translate3d(-4%, 5%, 0) scale(0.96) rotate(-3deg);
+  }
+}
+
+@keyframes theme-wave-slide {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes theme-lantern-rise {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(12px, -22px, 0) scale(1.1);
+    opacity: 0.85;
+  }
+}
+
+@keyframes theme-star-twinkle {
+  0%, 100% {
+    opacity: 0.25;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.25);
+  }
+}
+
+@keyframes theme-ripple-expand {
+  0% {
+    width: 12px;
+    height: 12px;
+    opacity: 0.55;
+  }
+  100% {
+    width: 240px;
+    height: 240px;
+    opacity: 0;
+  }
+}
+
+.animate-theme-aurora {
+  animation: theme-aurora-drift 16s ease-in-out infinite;
+}
+
+.animate-theme-aurora-slow {
+  animation: theme-aurora-drift 22s ease-in-out infinite reverse;
+}
+
+.animate-theme-wave {
+  animation: theme-wave-slide 14s linear infinite;
+}
+
+.animate-theme-wave-slow {
+  animation: theme-wave-slide 22s linear infinite reverse;
+}
+
+.animate-theme-lantern {
+  animation: theme-lantern-rise 8s ease-in-out infinite;
+}
+
+.animate-theme-twinkle {
+  animation: theme-star-twinkle 4s ease-in-out infinite;
+}
+
+.animate-theme-ripple {
+  animation: theme-ripple-expand 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-theme-aurora,
+  .animate-theme-aurora-slow,
+  .animate-theme-wave,
+  .animate-theme-wave-slow,
+  .animate-theme-lantern,
+  .animate-theme-twinkle {
+    animation: none !important;
+  }
+}
+
+.bg-app-accent {
+  background-color: var(--app-accent, #0f766e);
+}
+
+.bg-app-accent:hover {
+  background-color: var(--app-accent-hover, #115e59);
+}
+
+.text-app-accent {
+  color: var(--app-accent-text, #0f766e);
+}
+
+.border-app-accent {
+  border-color: var(--app-accent, #0f766e);
+}
+
+/* Motif Geometri Islami (Rub el Hizb / Khatam Lattice) */
+.motif-religi {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%230f766e' stroke-opacity='0.065' stroke-width='1'%3E%3Crect x='14' y='14' width='36' height='36'/%3E%3Crect x='14' y='14' width='36' height='36' transform='rotate(45 32 32)'/%3E%3Ccircle cx='32' cy='32' r='6'/%3E%3Cpath d='M0 32h14M50 32h14M32 0v14M32 50v14'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 64px 64px;
+}
+
+.dark .motif-religi {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%232dd4bf' stroke-opacity='0.075' stroke-width='1'%3E%3Crect x='14' y='14' width='36' height='36'/%3E%3Crect x='14' y='14' width='36' height='36' transform='rotate(45 32 32)'/%3E%3Ccircle cx='32' cy='32' r='6'/%3E%3Cpath d='M0 32h14M50 32h14M32 0v14M32 50v14'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* Tabel dengan warna tiap kolom, motif religi, dan jarak antar kolom lebih lapang */
+.table-religi {
+  border-collapse: collapse;
+}
+
+.table-religi thead tr {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%230f766e' stroke-opacity='0.11' stroke-width='1.1'%3E%3Crect x='14' y='14' width='36' height='36'/%3E%3Crect x='14' y='14' width='36' height='36' transform='rotate(45 32 32)'/%3E%3Ccircle cx='32' cy='32' r='6'/%3E%3Cpath d='M0 32h14M50 32h14M32 0v14M32 50v14'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 56px 56px;
+}
+
+.dark .table-religi thead tr {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%232dd4bf' stroke-opacity='0.12' stroke-width='1.1'%3E%3Crect x='14' y='14' width='36' height='36'/%3E%3Crect x='14' y='14' width='36' height='36' transform='rotate(45 32 32)'/%3E%3Ccircle cx='32' cy='32' r='6'/%3E%3Cpath d='M0 32h14M50 32h14M32 0v14M32 50v14'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+.table-religi th,
+.table-religi td {
+  padding: 0.875rem 1.125rem;
+  border-right: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.dark .table-religi th,
+.dark .table-religi td {
+  border-right-color: rgba(51, 65, 85, 0.55);
+}
+
+.table-religi th:last-child,
+.table-religi td:last-child {
+  border-right: none;
+}
+
+.table-religi th {
+  font-size: 0.78rem;
+  letter-spacing: 0.015em;
+}
+
+/* Warna lembut berbeda pada setiap kolom tabel */
+.table-religi thead th:nth-child(5n+1) { background-color: rgba(15, 118, 110, 0.11); }
+.table-religi thead th:nth-child(5n+2) { background-color: rgba(2, 132, 199, 0.11); }
+.table-religi thead th:nth-child(5n+3) { background-color: rgba(5, 150, 105, 0.11); }
+.table-religi thead th:nth-child(5n+4) { background-color: rgba(217, 119, 6, 0.11); }
+.table-religi thead th:nth-child(5n+5) { background-color: rgba(79, 70, 229, 0.11); }
+
+.table-religi tbody td:nth-child(5n+1) { background-color: rgba(15, 118, 110, 0.035); }
+.table-religi tbody td:nth-child(5n+2) { background-color: rgba(2, 132, 199, 0.035); }
+.table-religi tbody td:nth-child(5n+3) { background-color: rgba(5, 150, 105, 0.035); }
+.table-religi tbody td:nth-child(5n+4) { background-color: rgba(217, 119, 6, 0.035); }
+.table-religi tbody td:nth-child(5n+5) { background-color: rgba(79, 70, 229, 0.035); }
+
+.dark .table-religi thead th:nth-child(5n+1) { background-color: rgba(20, 184, 166, 0.16); }
+.dark .table-religi thead th:nth-child(5n+2) { background-color: rgba(56, 189, 248, 0.15); }
+.dark .table-religi thead th:nth-child(5n+3) { background-color: rgba(52, 211, 153, 0.15); }
+.dark .table-religi thead th:nth-child(5n+4) { background-color: rgba(251, 191, 36, 0.14); }
+.dark .table-religi thead th:nth-child(5n+5) { background-color: rgba(129, 140, 248, 0.15); }
+
+.dark .table-religi tbody td:nth-child(5n+1) { background-color: rgba(20, 184, 166, 0.055); }
+.dark .table-religi tbody td:nth-child(5n+2) { background-color: rgba(56, 189, 248, 0.055); }
+.dark .table-religi tbody td:nth-child(5n+3) { background-color: rgba(52, 211, 153, 0.055); }
+.dark .table-religi tbody td:nth-child(5n+4) { background-color: rgba(251, 191, 36, 0.05); }
+.dark .table-religi tbody td:nth-child(5n+5) { background-color: rgba(129, 140, 248, 0.055); }
+
+.kpi-interactive-card {
+  --kpi-rx: 0deg;
+  --kpi-ry: 0deg;
+  --kpi-tx: 0px;
+  --kpi-ty: 0px;
+  --kpi-scale: 1;
+  --kpi-mx: 50%;
+  --kpi-my: 50%;
+  --kpi-glow: 0;
+  transform: perspective(900px) translate3d(var(--kpi-tx), var(--kpi-ty), 0)
+    rotateX(var(--kpi-rx)) rotateY(var(--kpi-ry)) scale(var(--kpi-scale));
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms ease,
+    border-color 220ms ease;
+  will-change: transform;
+}
+
+.kpi-interactive-card:hover {
+  box-shadow: 0 14px 28px -12px rgba(15, 23, 42, 0.16);
+}
+
+.dark .kpi-interactive-card:hover {
+  box-shadow: 0 16px 32px -12px rgba(2, 6, 23, 0.65);
+}
+
+.kpi-interactive-card:active {
+  transform: perspective(900px) translate3d(0px, 0px, 0) scale(0.985);
+}
+
+.kpi-interactive-glow {
+  opacity: var(--kpi-glow, 0);
+  background: radial-gradient(
+    220px circle at var(--kpi-mx, 50%) var(--kpi-my, 50%),
+    rgba(255, 255, 255, 0.55),
+    transparent 72%
+  );
+  transition: opacity 220ms ease;
+}
+
+.dark .kpi-interactive-glow {
+  background: radial-gradient(
+    220px circle at var(--kpi-mx, 50%) var(--kpi-my, 50%),
+    rgba(255, 255, 255, 0.14),
+    transparent 72%
+  );
+}
+
+@keyframes center-notice-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.93);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes center-notice-bar {
+  0% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(0);
+  }
+}
+
+.animate-center-notice-pop {
+  animation: center-notice-pop 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-center-notice-bar {
+  transform-origin: left center;
+  animation: center-notice-bar 2.4s linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kpi-interactive-card {
+    transform: none !important;
+    transition: box-shadow 200ms ease, border-color 200ms ease;
+  }
+  .kpi-interactive-glow {
+    display: none;
+  }
+  .animate-center-notice-pop {
+    animation: none;
+  }
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm 14mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .motif-religi,
+  .table-religi thead tr,
+  .table-religi th,
+  .table-religi td {
+    background-image: none !important;
+    background-color: transparent !important;
+  }
+
+  .print-only-container {
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #000000 !important;
+  }
+}

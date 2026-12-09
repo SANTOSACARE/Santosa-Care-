@@ -1,0 +1,6 @@
+{
+  "name": "SANTOSA CARE+",
+  "description": "Comprehensive Assistance & Student Counseling System — Sistem Administrasi BP/BK Modern",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
