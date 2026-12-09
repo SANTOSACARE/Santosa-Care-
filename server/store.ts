@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type {
   AppSettings,
   ArchivedLetterRecord,
@@ -44,10 +45,13 @@ export interface DatabaseState {
   spRules: SpRulesConfig;
 }
 
-const BUNDLED_DATA_DIR = path.resolve(process.cwd(), 'data');
-const BUNDLED_DB_PATH = path.join(BUNDLED_DATA_DIR, 'santosacare.json');
+const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
+const CWD_DATA_DIR = path.resolve(process.cwd(), 'data');
+const CWD_DB_PATH = path.join(CWD_DATA_DIR, 'santosacare.json');
+const REL_DB_PATH = path.resolve(MODULE_DIR, '../data/santosacare.json');
+const BUNDLED_DB_PATH = fs.existsSync(CWD_DB_PATH) ? CWD_DB_PATH : REL_DB_PATH;
 const IS_VERCEL = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
-const DATA_DIR = IS_VERCEL ? '/tmp' : BUNDLED_DATA_DIR;
+const DATA_DIR = IS_VERCEL ? '/tmp' : CWD_DATA_DIR;
 const DB_PATH = path.join(DATA_DIR, 'santosacare.json');
 const KV_STORAGE_KEY = process.env.SANTOSACARE_KV_KEY || 'santosacare:db';
 

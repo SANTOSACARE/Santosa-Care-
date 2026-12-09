@@ -3,8 +3,8 @@
 Aplikasi ini sudah dikonfigurasi agar dapat berjalan penuh (Frontend React + Backend `/api/*` Serverless) di Vercel.
 
 ## File Konfigurasi yang Sudah Disiapkan
-1. `vercel.json` — Mengatur build Vite (`dist/`), pemetaan file fungsi serverless, serta fallback SPA ke `index.html`.
-2. `api/[...path].ts` — Entrypoint catch-all Vercel Serverless Function untuk seluruh endpoint `/api/*`.
+1. `vercel.json` — Mengatur build Vite (`dist/`), pemetaan `/api/*` ke serverless function, serta fallback SPA ke `index.html`.
+2. `api/handler.ts` → `api/index.js` — Entrypoint Vercel Serverless Function yang otomatis dibundel oleh `npm run build` untuk seluruh endpoint `/api/*`.
 3. `server/app.ts` & `server/store.ts` — Mendukung penyimpanan permanen via **Upstash Redis / Vercel KV** dan fallback otomatis ke `/tmp` pada lingkungan serverless Vercel.
 
 ---
