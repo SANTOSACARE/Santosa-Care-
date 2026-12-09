@@ -44,8 +44,19 @@ export interface DatabaseState {
   spRules: SpRulesConfig;
 }
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const BUNDLED_DATA_DIR = path.resolve(process.cwd(), 'data');
+const BUNDLED_DB_PATH = path.join(BUNDLED_DATA_DIR, 'santosacare.json');
+const IS_VERCEL = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
+const DATA_DIR = IS_VERCEL ? '/tmp' : BUNDLED_DATA_DIR;
 const DB_PATH = path.join(DATA_DIR, 'santosacare.json');
+const KV_STORAGE_KEY = process.env.SANTOSACARE_KV_KEY || 'santosacare:db';
+
+function getKvConfig(): { url: string; token: string } | null {
+  const url = (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '').trim();
+  const token = (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
+  if (!url || !token) return null;
+  return { url: url.replace(/\/+$/, ''), token };
+}
 
 const DEFAULT_VIOLATION_TYPES: ViolationType[] = [
   { id: 'vt-r1', kategori: 'Ringan', nama: 'Terlambat masuk sekolah / kelas' },
@@ -120,125 +131,209 @@ function createEmptyDb(): DatabaseState {
   };
 }
 
-let dbState: DatabaseState = loadDb();
-let writeChain: Promise<void> = Promise.resolve();
+function hydrateParsedDb(parsed: Partial<DatabaseState>): DatabaseState {
+  const letters = Array.isArray(parsed.letters) ? parsed.letters : [];
+  const appSettings: AppSettings = {
+    ...DEFAULT_APP_SETTINGS,
+    ...(parsed.appSettings || {}),
+  };
+  const existingArchive: ArchivedLetterRecord[] = Array.isArray(parsed.letterArchive)
+    ? parsed.letterArchive
+    : [];
+  const existingRefs = new Set(
+    existingArchive
+      .filter((a) => a.sourceType === 'pemanggilan' && a.sourceRefId)
+      .map((a) => a.sourceRefId as string),
+  );
 
-function loadDb(): DatabaseState {
+  const migratedFromLetters: ArchivedLetterRecord[] = [];
+  for (const ltr of letters) {
+    if (existingRefs.has(ltr.id)) continue;
+    const seq = parseNomorUrutSequence(ltr.nomorSurat);
+    const createdDt = ltr.createdAt ? new Date(ltr.createdAt) : new Date();
+    const waktu = Number.isNaN(createdDt.getTime())
+      ? '08:00'
+      : `${String(createdDt.getHours()).padStart(2, '0')}:${String(createdDt.getMinutes()).padStart(2, '0')}`;
+    migratedFromLetters.push({
+      id: `arc-pem-${ltr.id}`,
+      sequenceNumber: seq,
+      rawNomorUrut: ltr.nomorSurat,
+      nomorSurat: formatOfficialNomorSurat(ltr.nomorSurat, appSettings.defaultNomorPrefix),
+      tanggal:
+        ltr.waktuPemanggilan ||
+        (ltr.createdAt ? ltr.createdAt.slice(0, 10) : new Date().toISOString().slice(0, 10)),
+      waktu,
+      nama: ltr.studentName,
+      kelas: ltr.studentClass,
+      studentId: ltr.studentId,
+      statusSurat: 'Keluar',
+      perihal: ltr.judulSurat || 'Pemanggilan Orang Tua Siswa',
+      sourceType: 'pemanggilan',
+      sourceRefId: ltr.id,
+      keterangan: ltr.jenisPermasalahan,
+      summonsData: ltr,
+      createdByName: ltr.createdByName || 'Admin',
+      createdAt: ltr.createdAt || new Date().toISOString(),
+    });
+  }
+
+  const cleanPrefix = (appSettings.defaultNomorPrefix || '').trim().replace(/^\/+|\/+$/g, '');
+  const combinedArchive = [...existingArchive, ...migratedFromLetters].map((entry) => {
+    if (
+      cleanPrefix &&
+      entry.nomorSurat &&
+      entry.nomorSurat.startsWith(cleanPrefix) &&
+      entry.sequenceNumber > 0
+    ) {
+      return {
+        ...entry,
+        nomorSurat: formatOfficialNomorSurat(
+          entry.rawNomorUrut || formatSequenceUrut(entry.sequenceNumber),
+          appSettings.defaultNomorPrefix,
+        ),
+      };
+    }
+    return entry;
+  });
+  let maxSeq = Math.max(0, Number(appSettings.lastLetterNumber) || 0);
+  for (const entry of combinedArchive) {
+    if (entry.sequenceNumber > maxSeq) maxSeq = entry.sequenceNumber;
+  }
+  appSettings.lastLetterNumber = maxSeq;
+
+  return {
+    users: Array.isArray(parsed.users) ? parsed.users : [],
+    students: Array.isArray(parsed.students) ? parsed.students : [],
+    waliKelas: Array.isArray(parsed.waliKelas) ? parsed.waliKelas : [],
+    violationTypes:
+      Array.isArray(parsed.violationTypes) && parsed.violationTypes.length > 0
+        ? parsed.violationTypes
+        : DEFAULT_VIOLATION_TYPES,
+    violations: Array.isArray(parsed.violations) ? parsed.violations : [],
+    letters,
+    letterArchive: combinedArchive,
+    bapRecords: Array.isArray(parsed.bapRecords) ? parsed.bapRecords : [],
+    consultations: Array.isArray(parsed.consultations) ? parsed.consultations : [],
+    guestAttendance: Array.isArray(parsed.guestAttendance) ? parsed.guestAttendance : [],
+    schoolProfile: {
+      ...DEFAULT_SCHOOL_PROFILE,
+      ...(parsed.schoolProfile || {}),
+    },
+    appSettings,
+    spRules: {
+      Ringan: {
+        ...DEFAULT_SP_RULES.Ringan,
+        ...(parsed.spRules?.Ringan || {}),
+      },
+      Sedang: {
+        ...DEFAULT_SP_RULES.Sedang,
+        ...(parsed.spRules?.Sedang || {}),
+      },
+      Berat: {
+        ...DEFAULT_SP_RULES.Berat,
+        ...(parsed.spRules?.Berat || {}),
+      },
+    },
+  };
+}
+
+function loadLocalFileDb(): DatabaseState {
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
     if (!fs.existsSync(DB_PATH)) {
+      if (IS_VERCEL && fs.existsSync(BUNDLED_DB_PATH)) {
+        const bundledRaw = fs.readFileSync(BUNDLED_DB_PATH, 'utf8');
+        fs.writeFileSync(DB_PATH, bundledRaw, 'utf8');
+        return hydrateParsedDb(JSON.parse(bundledRaw) as Partial<DatabaseState>);
+      }
       const initial = createEmptyDb();
       fs.writeFileSync(DB_PATH, JSON.stringify(initial, null, 2), 'utf8');
       return initial;
     }
     const raw = fs.readFileSync(DB_PATH, 'utf8');
-    const parsed = JSON.parse(raw) as Partial<DatabaseState>;
-    const letters = Array.isArray(parsed.letters) ? parsed.letters : [];
-    const appSettings: AppSettings = {
-      ...DEFAULT_APP_SETTINGS,
-      ...(parsed.appSettings || {}),
-    };
-    const existingArchive: ArchivedLetterRecord[] = Array.isArray(parsed.letterArchive)
-      ? parsed.letterArchive
-      : [];
-    const existingRefs = new Set(
-      existingArchive
-        .filter((a) => a.sourceType === 'pemanggilan' && a.sourceRefId)
-        .map((a) => a.sourceRefId as string),
-    );
-
-    const migratedFromLetters: ArchivedLetterRecord[] = [];
-    for (const ltr of letters) {
-      if (existingRefs.has(ltr.id)) continue;
-      const seq = parseNomorUrutSequence(ltr.nomorSurat);
-      const createdDt = ltr.createdAt ? new Date(ltr.createdAt) : new Date();
-      const waktu = Number.isNaN(createdDt.getTime())
-        ? '08:00'
-        : `${String(createdDt.getHours()).padStart(2, '0')}:${String(createdDt.getMinutes()).padStart(2, '0')}`;
-      migratedFromLetters.push({
-        id: `arc-pem-${ltr.id}`,
-        sequenceNumber: seq,
-        rawNomorUrut: ltr.nomorSurat,
-        nomorSurat: formatOfficialNomorSurat(ltr.nomorSurat, appSettings.defaultNomorPrefix),
-        tanggal: ltr.waktuPemanggilan || (ltr.createdAt ? ltr.createdAt.slice(0, 10) : new Date().toISOString().slice(0, 10)),
-        waktu,
-        nama: ltr.studentName,
-        kelas: ltr.studentClass,
-        studentId: ltr.studentId,
-        statusSurat: 'Keluar',
-        perihal: ltr.judulSurat || 'Pemanggilan Orang Tua Siswa',
-        sourceType: 'pemanggilan',
-        sourceRefId: ltr.id,
-        keterangan: ltr.jenisPermasalahan,
-        summonsData: ltr,
-        createdByName: ltr.createdByName || 'Admin',
-        createdAt: ltr.createdAt || new Date().toISOString(),
-      });
-    }
-
-    const cleanPrefix = (appSettings.defaultNomorPrefix || '').trim().replace(/^\/+|\/+$/g, '');
-    const combinedArchive = [...existingArchive, ...migratedFromLetters].map((entry) => {
-      if (
-        cleanPrefix &&
-        entry.nomorSurat &&
-        entry.nomorSurat.startsWith(cleanPrefix) &&
-        entry.sequenceNumber > 0
-      ) {
-        return {
-          ...entry,
-          nomorSurat: formatOfficialNomorSurat(
-            entry.rawNomorUrut || formatSequenceUrut(entry.sequenceNumber),
-            appSettings.defaultNomorPrefix,
-          ),
-        };
-      }
-      return entry;
-    });
-    let maxSeq = Math.max(0, Number(appSettings.lastLetterNumber) || 0);
-    for (const entry of combinedArchive) {
-      if (entry.sequenceNumber > maxSeq) maxSeq = entry.sequenceNumber;
-    }
-    appSettings.lastLetterNumber = maxSeq;
-
-    return {
-      users: Array.isArray(parsed.users) ? parsed.users : [],
-      students: Array.isArray(parsed.students) ? parsed.students : [],
-      waliKelas: Array.isArray(parsed.waliKelas) ? parsed.waliKelas : [],
-      violationTypes:
-        Array.isArray(parsed.violationTypes) && parsed.violationTypes.length > 0
-          ? parsed.violationTypes
-          : DEFAULT_VIOLATION_TYPES,
-      violations: Array.isArray(parsed.violations) ? parsed.violations : [],
-      letters,
-      letterArchive: combinedArchive,
-      bapRecords: Array.isArray(parsed.bapRecords) ? parsed.bapRecords : [],
-      consultations: Array.isArray(parsed.consultations) ? parsed.consultations : [],
-      guestAttendance: Array.isArray(parsed.guestAttendance) ? parsed.guestAttendance : [],
-      schoolProfile: {
-        ...DEFAULT_SCHOOL_PROFILE,
-        ...(parsed.schoolProfile || {}),
-      },
-      appSettings,
-      spRules: {
-        Ringan: {
-          ...DEFAULT_SP_RULES.Ringan,
-          ...(parsed.spRules?.Ringan || {}),
-        },
-        Sedang: {
-          ...DEFAULT_SP_RULES.Sedang,
-          ...(parsed.spRules?.Sedang || {}),
-        },
-        Berat: {
-          ...DEFAULT_SP_RULES.Berat,
-          ...(parsed.spRules?.Berat || {}),
-        },
-      },
-    };
+    return hydrateParsedDb(JSON.parse(raw) as Partial<DatabaseState>);
   } catch {
+    if (fs.existsSync(BUNDLED_DB_PATH)) {
+      try {
+        const bundledRaw = fs.readFileSync(BUNDLED_DB_PATH, 'utf8');
+        return hydrateParsedDb(JSON.parse(bundledRaw) as Partial<DatabaseState>);
+      } catch {
+        return createEmptyDb();
+      }
+    }
     return createEmptyDb();
   }
+}
+
+let dbState: DatabaseState = loadLocalFileDb();
+let writeChain: Promise<void> = Promise.resolve();
+let kvSyncPromise: Promise<DatabaseState> | null = null;
+let lastKvSyncedAt = 0;
+
+async function fetchFromKv(kv: { url: string; token: string }): Promise<string | null> {
+  const res = await fetch(`${kv.url}/get/${encodeURIComponent(KV_STORAGE_KEY)}`, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${kv.token}`,
+    },
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    throw new Error(`KV read failed (${res.status})`);
+  }
+  const data = (await res.json()) as { result?: unknown };
+  if (typeof data.result === 'string' && data.result.trim()) {
+    return data.result;
+  }
+  return null;
+}
+
+async function saveToKv(kv: { url: string; token: string }, snapshot: string): Promise<void> {
+  const res = await fetch(`${kv.url}/set/${encodeURIComponent(KV_STORAGE_KEY)}`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${kv.token}`,
+      'Content-Type': 'text/plain',
+    },
+    body: snapshot,
+  });
+  if (!res.ok) {
+    throw new Error(`KV write failed (${res.status})`);
+  }
+}
+
+export async function ensureDbLoaded(): Promise<DatabaseState> {
+  const kv = getKvConfig();
+  if (!kv) {
+    return dbState;
+  }
+  const now = Date.now();
+  if (now - lastKvSyncedAt < 1500 && lastKvSyncedAt > 0) {
+    return dbState;
+  }
+  if (kvSyncPromise) {
+    return kvSyncPromise;
+  }
+  kvSyncPromise = (async () => {
+    try {
+      const raw = await fetchFromKv(kv);
+      if (raw) {
+        dbState = hydrateParsedDb(JSON.parse(raw) as Partial<DatabaseState>);
+      } else {
+        // Seed KV from bundled/local DB on very first startup
+        await saveToKv(kv, JSON.stringify(dbState));
+      }
+      lastKvSyncedAt = Date.now();
+    } catch (err) {
+      console.error('KV load fallback to local/bundled DB:', err);
+    } finally {
+      kvSyncPromise = null;
+    }
+    return dbState;
+  })();
+  return kvSyncPromise;
 }
 
 export function getDb(): DatabaseState {
@@ -247,13 +342,20 @@ export function getDb(): DatabaseState {
 
 export function persistDb(): Promise<void> {
   const snapshot = JSON.stringify(dbState, null, 2);
+  const kv = getKvConfig();
   writeChain = writeChain.then(async () => {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (kv) {
+      await saveToKv(kv, snapshot);
+      lastKvSyncedAt = Date.now();
     }
-    const tmpPath = `${DB_PATH}.${process.pid}.tmp`;
-    await fs.promises.writeFile(tmpPath, snapshot, 'utf8');
-    await fs.promises.rename(tmpPath, DB_PATH);
+    if (!kv || !IS_VERCEL) {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      const tmpPath = `${DB_PATH}.${process.pid}.tmp`;
+      await fs.promises.writeFile(tmpPath, snapshot, 'utf8');
+      await fs.promises.rename(tmpPath, DB_PATH);
+    }
   });
   return writeChain;
 }
@@ -279,7 +381,22 @@ export function verifyEnvPasscode(password: string, envPasscode: string): boolea
   return crypto.timingSafeEqual(a, b);
 }
 
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+function resolveSessionSecret(): string {
+  const configured = (process.env.SESSION_SECRET || '').trim();
+  if (configured) return configured;
+  if (IS_VERCEL) {
+    const seed = [
+      process.env.VERCEL_PROJECT_PRODUCTION_URL || '',
+      process.env.ADMIN_PASSCODE || '',
+      process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '',
+      'santosacare-vercel-session-fallback',
+    ].join(':');
+    return crypto.createHash('sha256').update(seed).digest('hex');
+  }
+  return crypto.randomBytes(32).toString('hex');
+}
+
+const SESSION_SECRET = resolveSessionSecret();
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
 export interface SessionClaims {
